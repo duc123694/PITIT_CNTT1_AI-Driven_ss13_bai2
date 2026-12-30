@@ -1,0 +1,7 @@
+=== KIỂM CHỨNG LẠI VỚI SERVER CHẠY TZ=UTC SAU KHI SỬA ===
+Thời điểm máy cá nhân (giờ Việt Nam UTC+7): 2026-12-30 10:19:02 +07:00
+Thời điểm tương ứng theo UTC:               2026-12-30 03:19:02 UTC
+
+POST /api/bookings (date=2026-12-30, 09:00-10:00) -> HTTP 201: {"ok":true}
+PATCH /api/bookings/4/reschedule -> HTTP 409: {"error":"Không thể đổi giờ lịch đã bắt đầu hoặc đã qua"}
+PATCH /api/bookings/4/cancel -> HTTP 409: {"error":"Không thể hủy lịch đã bắt đầu hoặc đã qua"}

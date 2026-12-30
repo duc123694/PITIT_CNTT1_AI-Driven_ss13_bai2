@@ -1,0 +1,11 @@
+=== TÁI HIỆN LỖI VỚI SERVER CHẠY TZ=UTC ===
+Thời điểm máy cá nhân (giờ Việt Nam UTC+7): 2026-12-30 10:15:02 +07:00
+Thời điểm tương ứng theo UTC:               2026-12-30 03:15:02 UTC
+
+1) Chạy server với $env:TZ='UTC'; npm run server (PORT=5195)
+POST /api/bookings (date=2026-12-30, 09:00-10:00) -> HTTP 201: {"ok":true}
+PATCH /api/bookings/4/reschedule (đổi giờ lịch 09:00 đã qua theo giờ VN) -> HTTP 200: {"ok":true,"id":4,"startTime":"09:30","endTime":"10:30"}
+PATCH /api/bookings/4/cancel (hủy lịch đã bắt đầu/họp xong theo giờ VN) -> HTTP 200: {"ok":true,"id":4,"status":"cancelled","cancelledIds":[4]}
+
+2) Kiểm chứng trực tiếp hàm getCurrentLocalDateTime với mốc log trong docs/incident.md:
+TZ=UTC Date.toString()=Fri Dec 11 2026 03:30:00 GMT+0000 (Coordinated Universal Time) getCurrentLocalDateTime={"date":"2026-12-11","time":"03:30"} isBookingNotStarted(09:00)=true

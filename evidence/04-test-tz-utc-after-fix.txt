@@ -1,0 +1,51 @@
+=== TZ=UTC npm test ===
+
+> test
+> node --test
+
+▶ Booking API
+  ✔ creates a single booking and reflects it in bookings and room availability (37.0614ms)
+  ✔ rejects invalid booking payloads with 400 (12.1254ms)
+  ✔ rejects overlapping bookings in the same room but allows adjacent slots and other rooms (46.8405ms)
+  ✔ handles weekly recurring bookings, validation, and partial conflicts (20.2332ms)
+  ✔ cancels a booking by status and frees the slot for re-booking (39.8378ms)
+  ✔ cancels following occurrences in a weekly series (37.4867ms)
+  ✔ returns 404 when cancelling a non-existent booking (1.6751ms)
+  ✔ (1) allows cancelling a booking that starts in the future (32.0699ms)
+  ✔ (2) rejects cancelling a booking that has already started or passed with 409 and Vietnamese message, keeping status booked (23.1455ms)
+  ✔ (3) cancelling following occurrences only cancels unstarted occurrences (43.6526ms)
+  ✔ returns 404 when rescheduling a non-existent booking (1.5205ms)
+  ✔ rejects invalid time ranges when rescheduling with 400 (11.8645ms)
+  ✔ rejects rescheduling a cancelled booking with 409 and keeps original times (35.8871ms)
+  ✔ rejects rescheduling a past or ongoing booking with 409 and keeps original times (31.6308ms)
+✔ Booking API (674.8718ms)
+▶ Booking API Vietnam timezone rules across server timezones
+  ✔ rejects cancelling or rescheduling a booking already started in Vietnam even when server runs in TZ=UTC (247.9263ms)
+  ✔ allows rescheduling and cancelling a booking not yet started in Vietnam even when server runs ahead in UTC+14 (233.2229ms)
+✔ Booking API Vietnam timezone rules across server timezones (481.4037ms)
+▶ date helpers
+  ✔ formatDateVN converts YYYY-MM-DD to DD/MM/YYYY (1.2224ms)
+  ✔ formatDateVN handles empty or non-ISO values gracefully (0.1734ms)
+  ✔ addDaysISO adds days across month and year boundaries (0.3157ms)
+  ✔ generateWeeklyDates returns weekly ISO dates for the given week count (1.0333ms)
+  ✔ isBookingNotStarted checks future date and same-day start time (0.2396ms)
+  ✔ isValidTimeRange validates HH:MM format and endTime > startTime (0.2446ms)
+  ✔ getCurrentLocalDateTime always resolves Vietnam time (UTC+7) regardless of process TZ (0.8452ms)
+✔ date helpers (7.0012ms)
+▶ Booking API safety
+  ✔ answers 400 and stays alive on broken JSON (15.5536ms)
+  ✔ rejects a title made of spaces only (2.7762ms)
+  ✔ rejects a date that does not exist (2.7489ms)
+  ✔ rejects a room that does not exist (2.9966ms)
+  ✔ moves a booking to a free time (22.1044ms)
+  ✔ refuses to move a booking onto another one (28.0069ms)
+✔ Booking API safety (374.9432ms)
+ℹ tests 29
+ℹ suites 4
+ℹ pass 29
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1281.5859
+Exit code: 0
