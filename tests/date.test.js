@@ -4,6 +4,7 @@ import {
   addDaysISO,
   formatDateVN,
   generateWeeklyDates,
+  getCurrentLocalDateTime,
   isBookingNotStarted,
   isValidTimeRange,
 } from '../src/date.js';
@@ -50,5 +51,38 @@ describe('date helpers', () => {
     assert.equal(isValidTimeRange('25:00', '26:00'), false);
     assert.equal(isValidTimeRange('', '10:00'), false);
     assert.equal(isValidTimeRange('09:00', null), false);
+  });
+
+  it('getCurrentLocalDateTime always resolves Vietnam time (UTC+7) regardless of process TZ', () => {
+    const prevTZ = process.env.TZ;
+    try {
+      // Incident timestamp: Fri Dec 11 2026 03:30:00 GMT+0000 === 10:30 Vietnam time
+      const incidentInstant = new Date('2026-12-11T03:30:00.000Z');
+      // Cross-midnight / cross-year instant: 2026-12-31 17:30 UTC === 2027-01-01 00:30 Vietnam time
+      const midnightInstant = new Date('2026-12-31T17:30:00.000Z');
+
+      for (const tz of ['UTC', 'America/New_York', 'Asia/Ho_Chi_Minh', 'Pacific/Kiritimati']) {
+        process.env.TZ = tz;
+        assert.deepEqual(getCurrentLocalDateTime(incidentInstant), {
+          date: '2026-12-11',
+          time: '10:30',
+        });
+        assert.equal(
+          isBookingNotStarted({date: '2026-12-11', startTime: '09:00'}, getCurrentLocalDateTime(incidentInstant)),
+          false,
+        );
+
+        assert.deepEqual(getCurrentLocalDateTime(midnightInstant), {
+          date: '2027-01-01',
+          time: '00:30',
+        });
+      }
+    } finally {
+      if (prevTZ === undefined) {
+        delete process.env.TZ;
+      } else {
+        process.env.TZ = prevTZ;
+      }
+    }
   });
 });

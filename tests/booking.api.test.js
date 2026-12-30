@@ -623,3 +623,163 @@ describe('Booking API', () => {
     }
   });
 });
+
+function vietnamSlotWithOffsetMinutes(initialOffsetMinutes, fallbackOffsetMinutes) {
+  const vnNowMs = Date.now() + 7 * 60 * 60 * 1000;
+  let candidate = new Date(vnNowMs + initialOffsetMinutes * 60 * 1000);
+  if (candidate.getUTCHours() === 23) {
+    candidate = new Date(vnNowMs + fallbackOffsetMinutes * 60 * 1000);
+  }
+  const end = new Date(candidate.getTime() + 30 * 60 * 1000);
+  const pad = (n) => String(n).padStart(2, '0');
+  return {
+    date: `${candidate.getUTCFullYear()}-${pad(candidate.getUTCMonth() + 1)}-${pad(candidate.getUTCDate())}`,
+    startTime: `${pad(candidate.getUTCHours())}:${pad(candidate.getUTCMinutes())}`,
+    endTime: `${pad(end.getUTCHours())}:${pad(end.getUTCMinutes())}`,
+  };
+}
+
+async function startServerWithTZ(tz) {
+  const tempDir = mkdtempSync(join(tmpdir(), `booking-app-tz-${tz.replace(/\W+/g, '_')}-`));
+  const dbPath = join(tempDir, 'test.db');
+  const port = await getFreePort();
+  const baseUrl = `http://127.0.0.1:${port}`;
+  const proc = spawn(process.execPath, ['server/index.js'], {
+    cwd: projectRoot,
+    env: {...process.env, TZ: tz, PORT: String(port), DB_PATH: dbPath},
+    stdio: 'ignore',
+  });
+  await waitForHealth(baseUrl);
+
+  const api = async (path, options = {}) => {
+    const res = await fetch(`${baseUrl}${path}`, {
+      headers: {'content-type': 'application/json', ...options.headers},
+      ...options,
+    });
+    return {status: res.status, body: await res.json()};
+  };
+
+  const stop = async () => {
+    if (proc.exitCode === null) {
+      await new Promise((resolve) => {
+        proc.once('exit', resolve);
+        proc.kill();
+      });
+    }
+    rmSync(tempDir, {recursive: true, force: true});
+  };
+
+  return {api, stop};
+}
+
+describe('Booking API Vietnam timezone rules across server timezones', () => {
+  it('rejects cancelling or rescheduling a booking already started in Vietnam even when server runs in TZ=UTC', async () => {
+    const utcServer = await startServerWithTZ('UTC');
+    try {
+      // 1-2h ago in Vietnam (already started), but still 5-6h in the future in UTC
+      const slot = vietnamSlotWithOffsetMinutes(-60, -120);
+
+      const createSingle = await utcServer.api('/api/bookings', {
+        method: 'POST',
+        body: JSON.stringify({
+          roomId: 1,
+          owner: 'Linh',
+          title: 'Họp sáng đã bắt đầu theo giờ VN',
+          ...slot,
+        }),
+      });
+      assert.equal(createSingle.status, 201);
+
+      const singleBooking = (await utcServer.api('/api/bookings?owner=Linh')).body.find(
+        (b) => b.title === 'Họp sáng đã bắt đầu theo giờ VN',
+      );
+      assert.ok(singleBooking);
+
+      const rescheduleRes = await utcServer.api(`/api/bookings/${singleBooking.id}/reschedule`, {
+        method: 'PATCH',
+        body: JSON.stringify({startTime: '23:00', endTime: '23:30'}),
+      });
+      assert.equal(rescheduleRes.status, 409);
+
+      const cancelRes = await utcServer.api(`/api/bookings/${singleBooking.id}/cancel`, {
+        method: 'PATCH',
+        body: JSON.stringify({scope: 'single'}),
+      });
+      assert.equal(cancelRes.status, 409);
+
+      const afterSingle = (await utcServer.api('/api/bookings?owner=Linh')).body.find(
+        (b) => b.id === singleBooking.id,
+      );
+      assert.equal(afterSingle.status, 'booked');
+      assert.equal(afterSingle.startTime, slot.startTime);
+
+      // Recurring series starting at that started Vietnam slot: scope=following must skip week 1
+      const createSeries = await utcServer.api('/api/bookings', {
+        method: 'POST',
+        body: JSON.stringify({
+          roomId: 2,
+          owner: 'Linh',
+          title: 'Chuỗi họp tuần kiểm tra UTC',
+          ...slot,
+          repeatWeekly: true,
+          weeks: 2,
+        }),
+      });
+      assert.equal(createSeries.status, 201);
+
+      const seriesRows = (await utcServer.api('/api/bookings?owner=Linh')).body.filter(
+        (b) => b.seriesId === createSeries.body.seriesId,
+      );
+      assert.equal(seriesRows.length, 2);
+      const [startedWeek, futureWeek] = seriesRows;
+
+      const cancelFollowing = await utcServer.api(`/api/bookings/${startedWeek.id}/cancel`, {
+        method: 'PATCH',
+        body: JSON.stringify({scope: 'following'}),
+      });
+      assert.equal(cancelFollowing.status, 200);
+      assert.deepEqual(cancelFollowing.body.cancelledIds, [futureWeek.id]);
+    } finally {
+      await utcServer.stop();
+    }
+  });
+
+  it('allows rescheduling and cancelling a booking not yet started in Vietnam even when server runs ahead in UTC+14', async () => {
+    const aheadServer = await startServerWithTZ('Pacific/Kiritimati');
+    try {
+      // 1-2h in the future in Vietnam (not started), but already 5-6h in the past in UTC+14
+      const slot = vietnamSlotWithOffsetMinutes(60, 120);
+
+      const createRes = await aheadServer.api('/api/bookings', {
+        method: 'POST',
+        body: JSON.stringify({
+          roomId: 3,
+          owner: 'Nam',
+          title: 'Họp sắp tới theo giờ VN',
+          ...slot,
+        }),
+      });
+      assert.equal(createRes.status, 201);
+
+      const booking = (await aheadServer.api('/api/bookings?owner=Nam')).body.find(
+        (b) => b.title === 'Họp sắp tới theo giờ VN',
+      );
+      assert.ok(booking);
+
+      const rescheduleRes = await aheadServer.api(`/api/bookings/${booking.id}/reschedule`, {
+        method: 'PATCH',
+        body: JSON.stringify({startTime: slot.startTime, endTime: '23:59'}),
+      });
+      assert.equal(rescheduleRes.status, 200);
+
+      const cancelRes = await aheadServer.api(`/api/bookings/${booking.id}/cancel`, {
+        method: 'PATCH',
+        body: JSON.stringify({scope: 'single'}),
+      });
+      assert.equal(cancelRes.status, 200);
+      assert.equal(cancelRes.body.status, 'cancelled');
+    } finally {
+      await aheadServer.stop();
+    }
+  });
+});
