@@ -19,13 +19,15 @@ export function generateWeeklyDates(startDate, weeks) {
 }
 
 const TIME_RE = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+const VIETNAM_UTC_OFFSET_MS = 7 * 60 * 60 * 1000; // Asia/Ho_Chi_Minh is fixed UTC+7 (no DST)
 
 export function getCurrentLocalDateTime(now = new Date()) {
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, '0');
-  const day = String(now.getDate()).padStart(2, '0');
-  const hours = String(now.getHours()).padStart(2, '0');
-  const minutes = String(now.getMinutes()).padStart(2, '0');
+  const vnNow = new Date(now.getTime() + VIETNAM_UTC_OFFSET_MS);
+  const year = vnNow.getUTCFullYear();
+  const month = String(vnNow.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(vnNow.getUTCDate()).padStart(2, '0');
+  const hours = String(vnNow.getUTCHours()).padStart(2, '0');
+  const minutes = String(vnNow.getUTCMinutes()).padStart(2, '0');
   return {
     date: `${year}-${month}-${day}`,
     time: `${hours}:${minutes}`,
